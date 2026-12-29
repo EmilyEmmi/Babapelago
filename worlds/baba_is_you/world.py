@@ -3,7 +3,8 @@ from typing import Any, Dict, ClassVar
 from Options import OptionError
 
 # Imports of base Archipelago modules must be absolute.
-from worlds.AutoWorld import World
+from worlds.AutoWorld import World, WebWorld
+from BaseClasses import Tutorial
 
 # Imports of your world's files must be relative.
 from . import items, locations, regions, rules
@@ -52,6 +53,18 @@ class BabaIsYouSettings(settings.Group):
 
     directory: GameDirectory = GameDirectory("C:/Program Files (x86)/Steam/steamapps/common/Baba Is You")
 
+class BabaIsYouWebWorld(WebWorld):
+    setup_en = Tutorial(
+        tutorial_name="Setup Guide",
+        description="How to setup Baba Is You for Archipelago",
+        language="English",
+        file_name="setup_en.md",
+        link="setup/en",
+        authors=["EmilyEmmi"]
+    )
+    game_info_languages=["en"]
+    tutorials = [setup_en]
+
 # The world class is the heart and soul of an apworld implementation.
 # It holds all the data and functions required to build the world and submit it to the multiworld generator.
 # You could have all your world code in just this one class, but for readability and better structure,
@@ -70,6 +83,7 @@ class BabaIsYouWorld(World):
 
     # You must override the "game" field to say the name of the game.
     game = "Baba Is You"
+    web = BabaIsYouWebWorld()
 
     # This is how we associate the options defined in our options.py with our world.
     # (Note: options.py has been imported as "babaisyou_options" at the top of this file to avoid a name conflict)

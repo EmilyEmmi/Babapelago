@@ -219,3 +219,8 @@ hooks/with_empty.py
 fuzz_meta.yaml
 /worlds/vividlope
 worlds/baba_is_you/babapelago.zip
+/DELTARUNE
+/DELTARUNE_PATCH
+/sm64hack_jsons
+*.ini
+/worlds/fnaf3-4ld

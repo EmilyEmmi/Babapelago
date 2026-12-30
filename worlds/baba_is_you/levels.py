@@ -267,7 +267,7 @@ LEVEL_DATA = {
         "name": "Hostile Environment",
         "parent": "Map",
         "winLogic": HasAll("Keke", "Flag", "Is", "Has", "And", "Weak", "Move", "Defeat", "Push", "Win"),
-        "winLogicAdv": HasAll("Keke", "Flag", "Is", "Has", "And", "Weak", "Move", "Defeat"),
+        "winLogicAdv": HasAll("Flag", "Is", "Defeat", "And") & ((advanced_logic_filter & Has("Keke") & HasAny("Push", "Move") & HasAny("Weak", "Has")) | (HasAll("Has", "Move", "Push", "Weak") & (Has("Keke") | advanced_logic_filter))),
         "areaAccess": 1,
         "transforms": {
             "Flag": HasAll("Keke", "Flag", "Is", "Has", "And", "Weak", "Move", "Defeat"),
@@ -2459,7 +2459,7 @@ LEVEL_DATA = {
         "winLogicAdv": HasAll("Move", "Empty", "Level", "Flag"),
         "connects": {
             "Depths": None,
-            "Depths-3": None,
+            "Depths-3": can_win,
         },
     },
     "Depths-3": {
@@ -2477,7 +2477,7 @@ LEVEL_DATA = {
             "Wall": HasAll("Belt", "Is", "Shift", "Push", "Text", "Weak", "Move", "Level", "Stop", "Keke", "You", "Facing"),
         },
         "connects": {
-            "Depths-2": None,
+            "Depths-2": can_win,
         },
     },
     "Depths-4": {
@@ -2487,7 +2487,7 @@ LEVEL_DATA = {
         "winLogic": HasAll("Text", "Is", "Pull", "Skull", "You"), # min logic
         "connects": {
             "Depths": None,
-            "Depths-5": None,
+            "Depths-5": can_win,
         },
     },
     "Depths-5": {
@@ -2501,7 +2501,7 @@ LEVEL_DATA = {
             "Wall": HasAll("Wall", "Is", "Stop"),
         },
         "connects": {
-            "Depths-4": None,
+            "Depths-4": can_win,
         },
     },
     "Depths-Extra 1": {
@@ -2567,3 +2567,4 @@ LEVEL_DATA = {
         },
     },
 }
+

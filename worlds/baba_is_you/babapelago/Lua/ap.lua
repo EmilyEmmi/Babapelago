@@ -97,7 +97,7 @@ local options = {
     logic_difficulty=0,
     start_with_default_words=1,
     open_map=1,
-    world_keys=1,
+    world_keys=0,
     area_access=0,
     exclude_whoa=1,
     exclude_gallery=1,
@@ -932,7 +932,9 @@ function update_checks()
                         for a, b in ipairs(transforms) do
                             if b ~= "" and b ~= level then
                                 local name = b
-                                if name:sub(1, 5) == "text_" then
+                                if name == "text_level" then
+                                    name = "Text"
+                                elseif name:sub(1, 5) == "text_" then
                                     name = name:sub(6) .. " Text"
                                 end
                                 name = capitalize(name)
@@ -1066,7 +1068,7 @@ function capitalize_word(word)
     return word:sub(1,1):upper()..word:sub(2)
 end
 function capitalize(str)
-    return str:gsub("%a[^%s]*", capitalize_word)
+    return str:gsub("%a[^%s-]*", capitalize_word)
 end
 
 function auto_gen_level_name_to_id(level_name_to_id)

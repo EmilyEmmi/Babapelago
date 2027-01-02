@@ -73,7 +73,7 @@ local have_clears_or_completes = {
     -- ["200level"] = 2, -- ???
     -- ["264level"] = 2, -- Depths
     -- ["283level"] = 2, -- Meta
-    -- ["304level"] = 3, -- Center
+    ["304level"] = 3, -- Center
 }
 local min_access = {
     ["106level"] = 0, -- Map
@@ -97,6 +97,7 @@ local options = {
     logic_difficulty=0,
     start_with_default_words=1,
     open_map=1,
+    open_late_game=0,
     world_keys=0,
     area_access=0,
     exclude_whoa=1,
@@ -259,12 +260,21 @@ function loadlevelcompletion()
     end
 
     local result = orig_loadlevelcompletion()
-    if generaldata.strings[CURRLEVEL] == "106level" and options.open_map ~= 0 then
+    if generaldata.strings[CURRLEVEL] == "106level" and (options.open_map ~= 0 or options.open_late_game ~= 0) then
         local unlockPos = {}
         for i, unit in ipairs(levels) do
             local levelfile = unit.strings[U_LEVELFILE]
-            if unit.values[COMPLETED] < 2 and
-            levelfile ~= "264level" and levelfile ~= "283level" and levelfile ~= "304level" then
+
+            local valid = (options.open_map ~= 0)
+            if levelfile == "264level" then -- Depths
+                valid = (options.open_late_game ~= 0 and (options.goal > 2 or options.goal == 0))
+            elseif levelfile == "283level" then -- Meta
+                valid = (options.open_late_game ~= 0 and (options.goal > 3 or options.goal == 0))
+            elseif levelfile == "304level" then -- Center
+                valid = (options.open_late_game ~= 0 and (options.goal > 4 or options.goal == 0))
+            end
+            
+            if unit.values[COMPLETED] < 2 and valid then
                 unit.values[COMPLETED] = 2
                 local x,y = unit.values[XPOS],unit.values[YPOS]
                 table.insert(unlockPos, {x, y})
@@ -282,15 +292,41 @@ function loadlevelcompletion()
 end
 
 -- handles level shuffle
-orig_addunit = addunit
+orig_addunit = orig_addunit or addunit
 function addunit(id,undoing_,levelstart_)
     local result = orig_addunit(id,undoing_,levelstart_)
 
     local unit = mmf.newObject(id)
     local levelfile = unit.strings[U_LEVELFILE]
-    -- Only run at start and if the unit is a level tile
-    if string.len(levelfile) > 0 and unit.className == "level" and #undobuffer <= 1 then
+    if unit.strings[UNITNAME] == "cursor" and #undobuffer <= 1 and generaldata.strings[CURRLEVEL] == "283level" then
+        -- force Whoa in Meta
+        levelfile = "327level"
+        unit.strings[U_LEVELFILE] = levelfile
+        unit.strings[U_LEVELNAME] = "whoa"
+        unit.values[VISUALLEVEL] = 0
+        unit.values[VISUALSTYLE] = 2
+        unit.flags[MAPLEVEL] = false
+
         -- shuffle
+        local newFile = level_mapping[levelfile] or levelfile
+        if levelfile ~= newFile then
+            levelfile = newFile
+            unit.strings[U_LEVELFILE] = levelfile
+            MF_setfile("level","Data/Worlds/" .. generaldata.strings[WORLD] .. "/" .. levelfile .. ".ld")
+            local levelname = MF_read("level","general","name")
+            MF_setfile("level","Data/Worlds/" .. generaldata.strings[WORLD] .. "/" .. generaldata.strings[CURRLEVEL] .. ".ld")
+            --add_to_messages(unit.strings[U_LEVELNAME] .. " -> " .. levelname)
+            unit.strings[U_LEVELNAME] = levelname
+        end
+        
+        -- load completion too
+        local completion = tonumber(MF_read("save", generaldata.strings[WORLD] ,levelfile)) or 0
+        if (completion > 0) then
+            unit.values[COMPLETED] = completion
+        end
+    elseif string.len(levelfile) > 0 and unit.className == "level" and #undobuffer <= 1 and editor.values[INEDITOR] == 0 then
+        -- shuffle; only run at start and if the unit is a level tile
+        -- Also don't run in editor
         local newFile = level_mapping[levelfile] or levelfile
         if levelfile ~= newFile then
             levelfile = newFile
@@ -743,6 +779,7 @@ local clear_goal_locations = {}
 local transform_locations = {}
 local pending_win_checks = {}
 blossom_count = 0
+bonus_count = 0
 function update_checks()
     if generaldata.strings[WORLD] ~= thisWorld or editor.strings[MENU] ~= "ingame" then
         return
@@ -810,6 +847,9 @@ function update_checks()
     local currLevel = generaldata.strings[CURRLEVEL]
     files = MF_filelist("AP/save"..(generaldata2.values[SAVESLOT]+1).."/", "*.item")
 
+    local prev_blossom_count = tonumber(MF_read("save",world .. "_clears","total")) or 0
+    local prev_bonus_count = tonumber(MF_read("save",world .. "_clears","total")) or 0
+
     -- First, see if we even have any new files
     local doFileParse = false
     for i, file in ipairs(files) do
@@ -821,10 +861,6 @@ function update_checks()
 
     -- If we do, parse those files
     if doFileParse then
-        local prev_blossom_count = tonumber(MF_read("save",world .. "_clears","total")) or 0
-        blossom_count = prev_blossom_count
-        local prev_bonus_count = tonumber(MF_read("save",world .. "_bonus","total")) or 0
-        local bonus_count = prev_bonus_count
         local prevChecks = checks
         checks = {}
         obtained_keys = {}
@@ -862,26 +898,28 @@ function update_checks()
         end
 
         blossom_count = blossom_count + blossom_petal_count // 8
-        if prev_blossom_count ~= blossom_count then MF_store("save",world .. "_clears","total",blossom_count) end
-        if prev_bonus_count ~= bonus_count then MF_store("save",world .. "_bonus","total",bonus_count) end
-        
-        -- Create blossom when received
-        if prev_blossom_count < blossom_count then
-            local cursors = getunitswitheffect("select",true)
-            if #cursors ~= 0 then
-                local x, y = cursors[1].values[XPOS], cursors[1].values[YPOS]
-                y = y - 1
-                local prizeid = MF_specialcreate("Prize")
-                local prize = mmf.newObject(prizeid)
-                prize.layer = 2
-                prize.values[ONLINE] = 1
-                prize.values[XPOS] = Xoffset + x * tilesize + tilesize * 0.5
-                prize.values[YPOS] = Yoffset + y * tilesize + tilesize * 0.5
-                prize.values[YVEL] = 0
-                prize.scaleX = 0.1
-                prize.scaleY = 0.1
-                prize.direction = 1
-            end
+    end
+
+    -- Update blossom and bonus count to match stored
+    if prev_blossom_count ~= blossom_count then MF_store("save",world .. "_clears","total",blossom_count) end
+    if prev_bonus_count ~= bonus_count then MF_store("save",world .. "_bonus","total",bonus_count) end
+
+    -- Create blossom when received
+    if prev_blossom_count < blossom_count then
+        local cursors = getunitswitheffect("select",true)
+        if #cursors ~= 0 then
+            local x, y = cursors[1].values[XPOS], cursors[1].values[YPOS]
+            y = y - 1
+            local prizeid = MF_specialcreate("Prize")
+            local prize = mmf.newObject(prizeid)
+            prize.layer = 2
+            prize.values[ONLINE] = 1
+            prize.values[XPOS] = Xoffset + x * tilesize + tilesize * 0.5
+            prize.values[YPOS] = Yoffset + y * tilesize + tilesize * 0.5
+            prize.values[YVEL] = 0
+            prize.scaleX = 0.1
+            prize.scaleY = 0.1
+            prize.direction = 1
         end
     end
 
@@ -1072,45 +1110,26 @@ function capitalize(str)
 end
 
 function auto_gen_level_name_to_id(level_name_to_id)
-    local world = thisWorld
-    local files = MF_filelist("Data/Worlds/" .. world .. "/", "*.l")
+    if not level_name_to_id["Map-0"] then
+        local world = thisWorld
+        local files = MF_filelist("Data/Worlds/" .. world .. "/", "*.l")
 
-    -- to know the parent, we instead look for a map level and check all levels inside of it
-    for a, file in ipairs(files) do
-        local parent = string.sub(file, 1, -3)
-        MF_setfile("level", "Data/Worlds/" .. world .. "/" .. parent .. ".ld")
-        local parentName = MF_read("level", "general", "name")
+        -- to know the parent, we instead look for a map level and check all levels inside of it
+        for a, file in ipairs(files) do
+            local parent = string.sub(file, 1, -3)
+            MF_setfile("level", "Data/Worlds/" .. world .. "/" .. parent .. ".ld")
+            local parentName = MF_read("level", "general", "name")
 
-        local mapId = MF_read("level", "general", "mapid") or ""
+            local mapId = MF_read("level", "general", "mapid") or ""
 
-        local levels = {}
-        local levelExtra = {}
-        local totalLevels = MF_read("level", "general", "levels")
-        if totalLevels ~= 0 then
-            for b = 0, totalLevels - 1 do
-                local level = MF_read("level", "levels", tostring(b) .. "file")
-                local style = tonumber(MF_read("level", "levels", tostring(b) .. "style")) or 0
-                local number = tonumber(MF_read("level", "levels", tostring(b) .. "number")) or 0
-                local numberStr = ""
-                if style == 0 or style > 2 then
-                    numberStr = tostring(number)
-                elseif style == 2 then
-                    numberStr = "Extra "..tostring(number+1)
-                elseif style == 1 then
-                    numberStr = string.char(number + 65)
-                end
-                table.insert(levels, level)
-                table.insert(levelExtra, numberStr)
-            end
-        end
-        local totalSpecials = MF_read("level", "general", "specials")
-        if totalSpecials ~= 0 then
-            for b = 0, totalSpecials - 1 do
-                local data = MF_read("level", "specials", tostring(b) .. "data")
-                if data:sub(1, 6) == "level," then
-                    local dataTable = split(data, ",")
-                    local style = tonumber(dataTable[3]) or 0
-                    local number = tonumber(dataTable[4]) or 0
+            local levels = {}
+            local levelExtra = {}
+            local totalLevels = MF_read("level", "general", "levels")
+            if totalLevels ~= 0 then
+                for b = 0, totalLevels - 1 do
+                    local level = MF_read("level", "levels", tostring(b) .. "file")
+                    local style = tonumber(MF_read("level", "levels", tostring(b) .. "style")) or 0
+                    local number = tonumber(MF_read("level", "levels", tostring(b) .. "number")) or 0
                     local numberStr = ""
                     if style == 0 or style > 2 then
                         numberStr = tostring(number)
@@ -1119,42 +1138,63 @@ function auto_gen_level_name_to_id(level_name_to_id)
                     elseif style == 1 then
                         numberStr = string.char(number + 65)
                     end
-                    table.insert(levels, dataTable[2])
+                    table.insert(levels, level)
                     table.insert(levelExtra, numberStr)
                 end
             end
-        end
-
-        -- hardcoded whoa
-        if parent == "283level" then
-            table.insert(levels, "327level")
-            table.insert(levelExtra, "Secret 2")
-        end
-
-        local alreadyDid = {}
-        for i, level in ipairs(levels) do
-            MF_setfile("level", "Data/Worlds/" .. world .. "/" .. level .. ".ld")
-            local customparent = MF_read("level", "general", "customparent") or ""
-            
-            if (customparent == "" or customparent == parent) and (not alreadyDid[level]) then
-                alreadyDid[level] = 1
-                local numberStr = levelExtra[i]
-                local isMap = (tonumber(MF_read("level", "general", "leveltype")) == 1)
-                local mapId2 = MF_read("level", "general", "mapid") or ""
-                local customLevelName = ""
-                if isMap then
-                    customLevelName = capitalize(mapId2)
-                else
-                    if #mapId2 ~= 0 and (mapId2:lower() ~= "secret" or level == "294level") then -- Don't mark levels other than A Prize Well Earned as Secrets
-                        numberStr = capitalize(mapId2)
+            local totalSpecials = MF_read("level", "general", "specials")
+            if totalSpecials ~= 0 then
+                for b = 0, totalSpecials - 1 do
+                    local data = MF_read("level", "specials", tostring(b) .. "data")
+                    if data:sub(1, 6) == "level," then
+                        local dataTable = split(data, ",")
+                        local style = tonumber(dataTable[3]) or 0
+                        local number = tonumber(dataTable[4]) or 0
+                        local numberStr = ""
+                        if style == 0 or style > 2 then
+                            numberStr = tostring(number)
+                        elseif style == 2 then
+                            numberStr = "Extra "..tostring(number+1)
+                        elseif style == 1 then
+                            numberStr = string.char(number + 65)
+                        end
+                        table.insert(levels, dataTable[2])
+                        table.insert(levelExtra, numberStr)
                     end
-                    customLevelName = capitalize_word(mapId) .. "-" .. numberStr
-
-                    local name = MF_read("level", "general", "name")
-                    table.insert(test_level_list, capitalize(name)..", "..capitalize(parentName)..", "..numberStr)
                 end
-                --error(customLevelName)
-                level_name_to_id[customLevelName] = level
+            end
+
+            -- hardcoded whoa
+            if parent == "283level" then
+                table.insert(levels, "327level")
+                table.insert(levelExtra, "Secret 2")
+            end
+
+            local alreadyDid = {}
+            for i, level in ipairs(levels) do
+                MF_setfile("level", "Data/Worlds/" .. world .. "/" .. level .. ".ld")
+                local customparent = MF_read("level", "general", "customparent") or ""
+                
+                if (customparent == "" or customparent == parent) and (not alreadyDid[level]) then
+                    alreadyDid[level] = 1
+                    local numberStr = levelExtra[i]
+                    local isMap = (tonumber(MF_read("level", "general", "leveltype")) == 1)
+                    local mapId2 = MF_read("level", "general", "mapid") or ""
+                    local customLevelName = ""
+                    if isMap then
+                        customLevelName = capitalize(mapId2)
+                    else
+                        if #mapId2 ~= 0 and mapId2:lower() ~= "<empty>" and (mapId2:lower() ~= "secret" or level == "294level") then -- Don't mark levels other than A Prize Well Earned as Secrets
+                            numberStr = capitalize(mapId2)
+                        end
+                        customLevelName = capitalize_word(mapId) .. "-" .. numberStr
+
+                        local name = MF_read("level", "general", "name")
+                        table.insert(test_level_list, capitalize(name)..", "..capitalize(parentName)..", "..numberStr)
+                    end
+                    --error(customLevelName)
+                    level_name_to_id[customLevelName] = level
+                end
             end
         end
     end
@@ -1164,9 +1204,9 @@ function auto_gen_level_name_to_id(level_name_to_id)
         MF_store("level", "general", old, new)
     end]]
     
-    -- Set up level shuffle (not active in editor)
+    -- Set up level shuffle
     level_mapping = {}
-    if options.level_shuffle ~= 0 and editor.values[INEDITOR] == 0 then
+    if options.level_shuffle ~= 0 then
         MF_setfile("level","AP/save"..(generaldata2.values[SAVESLOT]+1).."/AP_SHUFFLE.data")
         local total = tonumber(MF_read("level", "general", "total")) or 0
         for i=0,total-1 do

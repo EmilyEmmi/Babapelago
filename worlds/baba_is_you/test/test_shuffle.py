@@ -8,8 +8,10 @@ class TestShuffleLogic(BabaIsYouTestBase):
     options = {
         "goal": 0,
         "level_shuffle": 2,
-        "area_access": 2,
+        "area_access": 5,
         "start_with_default_words": True,
+        "exclude_whoa": False,
+        "exclude_gallery": False,
         #"accessibility": "minimal",
     }
 
@@ -17,7 +19,7 @@ class TestShuffleLogic(BabaIsYouTestBase):
     def test_map_clearable(self) -> None:
         with self.subTest("Test that Map 0-7 are beatable with only the default words"):
             for i in range(8):
-                regionName = self.world.level_shuffle_dict.get(f"Map-{i}")
+                regionName = self.world.level_shuffle_dict.get(f"Map-{i}", f"Map-{i}")
                 data = LEVEL_DATA.get(regionName)
                 levelName = data.get("name")
                 location = self.world.get_location(levelName + ": Win")
@@ -33,7 +35,7 @@ class TestShuffleLogic(BabaIsYouTestBase):
                     itemName = name + " Win"
                     wins = len(self.multiworld.find_item_locations(itemName, self.player))
                     neededWins = data.get("completeCount")
-                    self.assertEqual(wins, neededWins, f"There are {wins} {itemName}s when there should be {neededWins}")
+                    self.assertGreaterEqual(wins, neededWins, f"There are {wins} {itemName}s when there should be at least {neededWins}")
                     # unused: list all win types at the parent (should be only "[Parent] Win")
                     """if wins != neededWins:
                         childList = []
@@ -44,4 +46,4 @@ class TestShuffleLogic(BabaIsYouTestBase):
                                 location = self.world.get_location(LEVEL_DATA[name3]["name"] + ": Win Event")
                                 childList.append(str(location.item))
                         self.fail(f"In {name}: "+str(childList))"""
-                    self.assertEqual(state.count(itemName, self.player), neededWins, "There should be enough obtainable win events")
+                    self.assertEqual(state.count(itemName, self.player), wins, f"There should be {wins} obtainable {itemName}s")

@@ -76,6 +76,8 @@ def create_locations(world: BabaIsYouWorld) -> None:
         data = LEVEL_DATA[name]
         if data.get("areaAccess", 0) > world.options.area_access or data.get("checkAreaAccess", 0) > world.options.area_access:
             continue
+        if (world.options.exclude_whoa and name == "Meta-Secret 2") or (world.options.exclude_gallery and name == "Center-Secret"):
+            continue # Skip Whoa/Gallery depending on options
 
         if world.options.level_shuffle != 0:
             name = world.level_shuffle_dict.get(name, name)
@@ -101,7 +103,7 @@ def create_events(world: BabaIsYouWorld) -> None:
     elif world.options.goal == 3:
         region = world.get_region("Meta")
     elif world.options.goal == 4:
-        region = world.get_region("Center")
+        region = world.get_region("Center-Finale")
         
     if region is not None:
         region.add_event(

@@ -4,15 +4,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .world import BabaIsYouWorld
 
-from .options import LogicDifficulty, OpenMap, ExcludeMazeTransform, FirstGateBlossoms, SecondGateBlossoms, ThirdGateBlossoms
-from rule_builder.rules import And, False_, CanReachRegion, Has, HasAny, HasAll, OptionFilter, Or, Rule, True_
+from .options import LogicDifficulty, OpenMap, ExcludeMazeTransform, FirstGateBlossoms, SecondGateBlossoms, ThirdGateBlossoms, OpenLateGame, Goal
+from rule_builder.rules import And, False_, CanReachRegion, Has, HasAny, HasAll, OptionFilter, Or, Rule, True_, HasFromListUnique, Filtered
 from rule_builder.field_resolvers import FieldResolver, FromOption, FromWorldAttr, resolve_field
 from .custom_rules import HasBlossoms
 
-hard_logic_filter = [OptionFilter(LogicDifficulty, LogicDifficulty.option_hard, operator = "ge")]
-advanced_logic_filter = [OptionFilter(LogicDifficulty, LogicDifficulty.option_advanced, operator = "ge")]
-open_map_filter = [OptionFilter(OpenMap, 1)]
-maze_transform_filter = [OptionFilter(ExcludeMazeTransform, 0)]
+normal_logic_filter = OptionFilter(LogicDifficulty, LogicDifficulty.option_normal, operator = "ge")
+hard_logic_filter = OptionFilter(LogicDifficulty, LogicDifficulty.option_hard, operator = "ge")
+advanced_logic_filter = OptionFilter(LogicDifficulty, LogicDifficulty.option_advanced, operator = "ge")
+open_map_filter = OptionFilter(OpenMap, 1)
+maze_transform_filter = OptionFilter(ExcludeMazeTransform, 0)
 check_first_gate = HasBlossoms(count = FromOption(FirstGateBlossoms))
 check_second_gate = HasBlossoms(count = FromOption(SecondGateBlossoms))
 check_third_gate = HasBlossoms(count = FromOption(ThirdGateBlossoms))
@@ -112,7 +113,7 @@ def get_level_locations(data: dict, world) -> list:
     # Add clear and complete locations
     if data.get("clearCount"):
         locations.append(prefix + "Clear")
-    if (world is None or world.options.complete_checks) and data.get("completeCount"):
+    if data.get("completeCount") and (world is None or (world.options.complete_checks and not (world.options.exclude_gallery and data["name"] == "Center"))):
         locations.append(prefix + "Complete")
     
     return locations
@@ -130,6 +131,9 @@ LEVEL_DATA = {
             "Map-Finale": Has("Fragile Existence -> Baba"),
             "Cavern": open_map_filter & Has("Fragile Existence -> Baba"),
             "???": can_win,
+            "Depths": OptionFilter(OpenLateGame, 1) & (Filtered(Has("Fragile Existence -> Baba"), options=[OptionFilter(Goal, 2, operator = "gt")]) | Filtered(True_(), options=[OptionFilter(Goal, 0)])),
+            "Meta": OptionFilter(OpenLateGame, 1) & (Filtered(Has("Fragile Existence -> Baba"), options=[OptionFilter(Goal, 3, operator = "gt")]) | Filtered(True_(), options=[OptionFilter(Goal, 0)])),
+            "Center": OptionFilter(OpenLateGame, 1) & (Filtered(Has("Fragile Existence -> Baba"), options=[OptionFilter(Goal, 4, operator = "gt")]) | Filtered(True_(), options=[OptionFilter(Goal, 0)])),
         },
     },
     "Map-0": {
@@ -267,10 +271,10 @@ LEVEL_DATA = {
         "name": "Hostile Environment",
         "parent": "Map",
         "winLogic": HasAll("Keke", "Flag", "Is", "Has", "And", "Weak", "Move", "Defeat", "Push", "Win"),
-        "winLogicAdv": HasAll("Flag", "Is", "Defeat", "And") & ((advanced_logic_filter & Has("Keke") & HasAny("Push", "Move") & HasAny("Weak", "Has")) | (HasAll("Has", "Move", "Push", "Weak") & (Has("Keke") | advanced_logic_filter))),
+        "winLogicAdv": HasAll("Flag", "Is", "Has", "And", "Weak", "Move", "Defeat") & (advanced_logic_filter | Has("Keke")), # TODO: possible without KEKE; test others
         "areaAccess": 1,
         "transforms": {
-            "Flag": HasAll("Keke", "Flag", "Is", "Has", "And", "Weak", "Move", "Defeat"),
+            "Flag": HasAll("Flag", "Is", "Defeat", "And") & ((advanced_logic_filter & Has("Keke") & HasAny("Push", "Move") & HasAny("Weak", "Has")) | (HasAll("Has", "Move", "Push", "Weak") & (Has("Keke") | advanced_logic_filter))),
             "Keke": HasAll("Keke", "Is", "Defeat") & (Has("Move") | HasAll("Flag", "And")),
         },
         "connects": {
@@ -1351,7 +1355,7 @@ LEVEL_DATA = {
         "name": "Aiming High",
         "parent": "Space",
         "winLogic": HasAll("Baba", "Is", "You", "Cloud", "Stop"),
-        "winLogicAdv": Has("Is") & (HasAll("Baba", "You") | HasAny("Cloud", "Stop")),
+        "winLogicAdv": Has("Is") & (HasAll("Baba", "You") | HasAll("Cloud", "Stop")),
         "defaultWordOnlyDiff": 1,
         "connects": {
             "Space-4": can_win,
@@ -1808,7 +1812,7 @@ LEVEL_DATA = {
         "name": "Pillarwork",
         "parent": "Cavern",
         "winLogic": HasAll("Baba", "Is", "Pull", "Flag", "Push", "Grass"),
-        "winLogicAdv": HasAll("Baba", "Is", "Grass") & ((Has("Flag") & HasAny("Push", "Pull")) | HasAll("Push", "Pull")),
+        "winLogicAdv": HasAll("Baba", "Is", "Grass") & ((Has("Flag") & (Has("Pull") | (hard_logic_filter & Has("Push")))) | HasAll("Push", "Pull")),
         "connects": {
             "Cavern-1": can_win,
             "Cavern-5": can_win,
@@ -2428,7 +2432,7 @@ LEVEL_DATA = {
             "Depths-1": None,
             "Depths-2": Has("Cleaning Service -> Skull"),
             "Depths-4": HasAll("Cleaning Service -> Skull", "Is") & (HasAll("Crushers -> Text", "Level") | (advanced_logic_filter & HasAll("Rock", "Crushers -> Skull"))) & (Has("Rock") | (advanced_logic_filter & Has("Crushers -> Skull"))), # transforming crushers is hard
-            "Depths-Extra 1": HasAll("Cleaning Service -> Skull", "Crushers -> Text", "Level", "Push") | (Has("Is") & (HasAny("Rock", "Grass") | (advanced_logic_filter & Has("Crushers -> Skull")))),
+            "Depths-Extra 1": HasAll("Cleaning Service -> Skull", "Crushers -> Text", "Level", "Push") & (Has("Is") & (HasAny("Rock", "Grass") | (advanced_logic_filter & Has("Crushers -> Skull")))),
             "Depths-Extra 2": HasAll("Cleaning Service -> Skull", "Crushers -> Text", "Level") & (Has("Push") | (Has("Rock") & (Has("Is") | (advanced_logic_filter & Has("Crushers -> Skull"))))),
             "Depths-Extra 3": HasAll("Cleaning Service -> Skull", "Crushers -> Text", "Level") & (Has("Rock") | (advanced_logic_filter & Has("Crushers -> Skull"))),
             "Depths-Extra 4": HasAll("Cleaning Service -> Skull", "Crushers -> Text", "Level") & (Has("Rock") | (advanced_logic_filter & Has("Crushers -> Skull"))),
@@ -2559,12 +2563,324 @@ LEVEL_DATA = {
         "areaAccess": 3,
         "key": "Meta Key",
         "map": True,
-        # "winLogic": ...,
+        "winLogic": HasAll("Breaking And Entering -> Text", "Level", "Ghost") & (Has("Tangle -> Baba") | (hard_logic_filter & HasAny("Just No -> Baba", "Booby Trap -> Flag+Text") & HasAll("Avalanche -> Baba", "Booby Trap -> Flag", "Mutual Feelings -> Baba+Flag", "Flag", "Is", "Push"))) & HasAny("Cursor", "Is") & (normal_logic_filter | HasAll("Cursor", "Is", "Flag", "Push")),
         "checkAreaAccess": 4,
         "connects": {
             "Depths": None,
-            # "Meta-1": can_win,
+            "Meta-1": None,
+            "Meta-4": Has("Booby Trap -> Baba"),
+            "Meta-7": HasAll("Booby Trap -> Baba", "Avalanche -> Baba"),
+            "Meta-9": HasAll("Booby Trap -> Flag", "Avalanche -> Baba", "Mutual Feelings -> Baba+Flag", "Push") & (Has("Is") | (hard_logic_filter & HasAll("Booby Trap -> Flag+Text", "Level"))),
+            "Meta-11": HasAll("Booby Trap -> Flag", "Avalanche -> Baba", "Mutual Feelings -> Baba+Flag", "Flag", "Push") & ((hard_logic_filter & HasAll("Booby Trap -> Flag+Text", "Level") & HasAny("Is", "Cursor")) | HasAll("Just No -> Baba", "Is")),
+            "Meta-14": HasAll("Booby Trap -> Flag", "Avalanche -> Baba", "Mutual Feelings -> Baba+Flag") & (Has("Just No -> Baba") | HasAll("Flag", "Is", "Push")) & (Has("Tangle -> Baba") | (hard_logic_filter & HasAll("Just No -> Baba", "Flag", "Is", "Push"))) & (Has("Ghost") & HasAny("Cursor", "Is")),
+            "Meta-Extra 1": HasAll("Booby Trap -> Baba", "Avalanche -> Baba", "Mutual Feelings -> Baba+Flag", "Baba", "Is", "You") & (normal_logic_filter | HasAll("Flag", "Push")),
+            "Meta-Extra 4": HasAll("Booby Trap -> Text", "Avalanche -> Baba", "Mutual Feelings -> Baba+Flag", "Level") & (Has("Tangle -> Baba") | (hard_logic_filter & HasAll("Booby Trap -> Flag+Text", "Flag", "Is"))) & HasAny("Flag", "Push"),
+            "Meta-Secret 2": HasAll("Booby Trap -> Flag+Text", "Avalanche -> Baba", "Mutual Feelings -> Baba+Flag") & (Has("Just No -> Baba") | Has("Tangle -> Baba")) & ((hard_logic_filter & Has("Flag")) | HasAll("Push", "Cursor", "Tangle -> Baba")) & HasAll("Is", "Level") & (normal_logic_filter | Has("Flag")),
+        },
+    },
+    "Meta-1": {
+        "name": "Hot Potato",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Key", "Is", "Push", "And", "Open"), # min logic
+        "connects": {
+            "Meta": None,
+            "Meta-2": can_win,
+        },
+    },
+    "Meta-2": {
+        "name": "Adventure",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Text", "Wall", "Win", "Belt", "Is", "Shift", "Near", "Baba", "You"),
+        "winLogicAdv": HasAll("Text", "Wall", "Win") & HasAny("Belt", "Is", "Shift"),
+        "connects": {
+            "Meta-1": can_win,
+            "Meta-3": can_win,
+        },
+    },
+    "Meta-3": {
+        "name": "Booby Trap",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": True_(),
+        "transforms": {
+            "Baba": HasAll("Baba", "Is", "Win", "Belt", "Shift") & (Has("Level") | HasAll("Flag", "Text")),
+            "Flag": HasAll("Level", "Is", "Flag", "Belt", "Shift") & HasAny("Win", "Text"),
+            "Text": HasAll("Level", "Is", "Flag", "Belt", "Shift", "Win", "Text"),
+            "Belt": HasAll("Level", "Is", "Flag", "Belt", "Shift", "Win", "Text"), # transformsanity only
+            "Flag+Text": HasAll("Level", "Is", "Flag", "Belt", "Shift", "Win", "Text"),
+        },
+        "transformLogicEasy": HasAll("Level", "Is", "Flag", "Belt", "Shift", "Win", "Text"), # Enough for all transforms
+        "connects": {
+            "Meta-2": can_win,
+        },
+        "defaultWordOnlyDiff": 0,
+    },
+    "Meta-4": {
+        "name": "Canister",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Belt", "Is", "Shift", "Word"), # min logic
+        "connects": {
+            "Meta": None,
+            "Meta-5": can_win,
+        },
+    },
+    "Meta-5": {
+        "name": "Avalanche",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Level", "Is", "Fall", "Not", "On", "Baba"),
+        "winLogicAdv": HasAll("Level", "Is"),
+        "connects": {
+            "Meta-4": can_win,
+            "Meta-6": can_win,
+        },
+        "transforms": {
+            "Baba": Has("Baba") | HasAll("Level", "Is"),
+            "Cliff": HasAll("Level", "Is", "Fall"),
+        },
+    },
+    "Meta-6": {
+        "name": "One-Way Entrance",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Keke", "Is", "Push", "Fall"), # min logic
+        "connects": {
+            "Meta-5": can_win,
+        },
+    },
+    "Meta-7": {
+        "name": "Bramblevine",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Rock", "Is", "Push", "Move"),
+        "winLogicAdv": Has("Move"), # TODO: should this be in hard? It is babanother...
+        "connects": {
+            "Meta": None,
+            "Meta-8": can_win,
+        },
+    },
+    "Meta-8": {
+        "name": "Mutual Feelings",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": True_(),
+        "connects": {
+            "Meta-7": can_win,
+        },
+        "transforms": {
+            "Baba": Has("Baba"),
+            "Flag": Has("Flag"),
+            "Baba+Flag": HasAll("Baba", "Is", "Flag"),
+        },
+        "transformLogicEasy": HasAll("Baba", "Is", "Flag", "Push"), # Enough for all transforms + Push
+        "defaultWordOnlyDiff": 0,
+    },
+    "Meta-9": {
+        "name": "Delicate Stars",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Star", "Is", "Water", "Defeat", "Win", "Me", "Box", "On", "Push", "Pull"),
+        "winLogicAdv": HasAll("Star", "Is", "Water", "Defeat", "Win") & HasFromListUnique("Me", "Box", "On", "Push", "Pull", count=4),
+        "connects": {
+            "Meta": None,
+            "Meta-10": can_win,
+        },
+    },
+    "Meta-10": {
+        "name": "Just No",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Level", "Is", "Not", "Win", "Baba", "You"),
+        "winLogicAdv": HasAll("Not", "Win"),
+        "connects": {
+            "Meta-9": can_win,
+        },
+        "transforms": {
+            "Baba": HasAll("Not", "Baba", "Is", "You"),
+        },
+    },
+    "Meta-11": {
+        "name": "Acrobatics",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Keke", "Is", "Push", "Hot"),
+        "winLogicAdv": HasAll("Keke", "Is", "Push"),
+        "connects": {
+            "Meta": None,
+            "Meta-12": can_win,
+        },
+    },
+    "Meta-12": {
+        "name": "Tangle",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Flag", "Is", "Win", "And", "Push"),
+        "winLogicAdv": HasAny("And", "Push") | (Has("Is") & HasAny("Flag", "Win")) | HasAll("Flag", "Win"),
+        "connects": {
+            "Meta-11": can_win,
+            "Meta-13": can_win,
+            "Meta-Secret": (Has("Tangle -> Baba") | (hard_logic_filter & HasAll("Flag", "Is", "Push", "Booby Trap -> Flag", "Mutual Feelings -> Baba+Flag") & (Has("Just No -> Baba") | HasAll("Booby Trap -> Flag+Text", "Level")))) & HasAll("Avalanche -> Baba", "Ghost") & HasAny("Cursor", "Is")
+        },
+        "transforms": {
+            "Baba": HasAll("Baba", "Is", "Melt", "Float", "And"),
+            "Flag": HasAll("Flag", "Is", "Melt", "Float", "And"),
+        },
+        "transformLogicEasy": HasAll("Baba", "Is", "Melt", "Float", "And", "Flag", "Win", "Push"), # Enough for all transforms + more
+        "defaultWordOnlyDiff": 0,
+    },
+    "Meta-13": {
+        "name": "The Box",
+        "parent": "Meta",
+        "noShuffle": True,
+        "areaAccess": 4,
+        "winLogic": HasAll("Level", "Rock", "Near", "Is", "Tangle -> Flag"),
+        "winLogicAdv": HasAll("Level", "Rock", "Near", "Is") & (Has("Tangle -> Flag") | (hard_logic_filter & HasAll("Is", "Ghost", "Avalanche -> Baba", "Mutual Feelings -> Baba+Flag") & ((Has("Tangle -> Baba") & (HasAll("Booby Trap -> Text", "Level", "Push") | HasAll("Booby Trap -> Flag", "Flag"))) | HasAll("Just No -> Baba", "Booby Trap -> Flag", "Flag", "Push") | HasAll("Booby Trap -> Flag+Text", "Level", "Flag", "Push")))),
+        "connects": {
+            "Meta-12": can_win,
+            "Center": can_win,
+        },
+    },
+    "Meta-14": {
+        "name": "Queue",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Keke", "Near", "I", "S", "Float", "Ice", "Is", "Push", "Tele"),
+        "winLogicAdv": HasAll("Keke", "Is", "Push") & ((HasAll("I", "S") & (HasAll("Ice", "Tele") | HasAll("Near", "Float"))) | (advanced_logic_filter & Has("Near") & HasAny("Ice", "Float"))),
+        "connects": {
+            "Meta": None,
+            "Meta-15": can_win,
+        },
+    },
+    "Meta-15": {
+        "name": "Breaking And Entering",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Rock", "Is", "Push", "Text", "Has", "Win", "Flag"),
+        "winLogicAdv": HasAll("Rock", "Is", "Push", "Text", "Has", "Win"), 
+        "connects": {
+            "Meta-14": can_win,
+            "Meta-16": can_win,
+        },
+        # Flag and Rock might need more checking
+        "transforms": {
+            "Text": Has("Text") & (Has("Is") | HasFromListUnique("Rock", "Has", "Push", count = 2)),
+            "Flag": Has("Is") & ((Has("Push") & HasAny("Rock", "Has", "Text")) | HasAll("Text", "Flag")),
+            "Rock": Has("Is") & (Has("Rock") | (HasAll("Push", "Text", "Has"))),
+        },
+    },
+    "Meta-16": {
+        "name": "The Return Of Scenic Pond",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Baba", "Is", "Keke", "Has", "Text", "Float", "Flag"),
+        "winLogicAdv": HasAll("Baba", "Is", "Keke", "Has", "Text", "Float"),
+        "connects": {
+            "Meta-15": can_win,
+        },
+    },
+    "Meta-Extra 1": {
+        "name": "Hidden Path",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Belt", "Is", "Shift"),
+        "winLogicAdv": HasAll("Is", "Shift"),
+        "connects": {
+            "Meta": None,
+            "Meta-Extra 2": can_win,
+            "Meta-Extra 3": can_win,
+        },
+    },
+    "Meta-Extra 2": {
+        "name": "Triplets",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Baba", "Is", "You", "Word", "Hot"),
+        "winLogicAdv": HasAll("Is", "You", "Word"),
+        "connects": {
+            "Meta-Extra 1": can_win,
+            "Meta-Extra 3": can_win,
+        },
+    },
+    "Meta-Extra 3": {
+        "name": "Power Generator",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Baba", "Near", "Empty", "Is", "Sink", "Move", "Push", "Win"), # min logic
+        "connects": {
+            "Meta-Extra 1": can_win,
+            "Meta-Extra 2": can_win,
+        },
+    },
+    "Meta-Extra 4": {
+        "name": "Another Way",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Rock", "Is", "Push", "Keke", "Defeat", "Box", "Win"), # min logic
+        "connects": {
+            "Meta": None,
+        },
+    },
+    "Meta-Secret": {
+        "name": "A Prize Well Earned",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Baba", "Is", "You", "Orb", "Bonus", "Win"),
+        "winLogicAdv": Has("Is") & (Has("Win") | HasAll("Baba", "You", "Orb")),
+        "bonusLogic": HasAll("Baba", "Is", "You", "Orb", "Bonus", "Win"),
+        "bonusLogicAdv": HasAll("Baba", "Is", "You", "Orb") & HasAny("Win", "Bonus"),
+        "connects": {
+            "Meta-12": None,
+        },
+    },
+    "Meta-Secret 2": {
+        "name": "Whoa",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "winLogic": HasAll("Sink", "You", "Cursor", "Baba", "Is", "Has", "Push"),
+        "winLogicAdv": HasAll("Sink", "Cursor", "Baba", "Is") & ((HasAny("Has", "Push") & Has("You")) | HasAll("Has", "Push")),
+        "connects": {
+            "Meta": None,
+        },
+    },
+    "Center": {
+        "name": "Center",
+        "parent": "Meta",
+        "areaAccess": 4,
+        "key": "Meta Key",
+        "map": True,
+        "checkAreaAccess": 5,
+        "clearCount": 1,
+        "completeCount": 2,
+        "connects": {
+            "Meta": None,
+            "Center-Finale": None,
+            "Center-Secret": Has("Bonus Orb", count=3),
+        },
+    },
+    "Center-Finale": {
+        "name": "The End",
+        "parent": "Center",
+        "noShuffle": True,
+        "areaAccess": 5,
+        "winLogic": HasAll("Baba", "Keke", "Me", "Ghost", "Skull", "Cake", "Is", "You", "Done", "All", "Stop", "Win"),
+        "winLogicAdv": (Has("Is") & (HasAny("Keke", "Me", "Ghost", "Skull", "Cake") | HasAll("Baba", "You") | (Has("Done") & HasAny("All", "Win")))) | (Has("Win") & ((HasAll("All", "Me") & HasAny("Baba", "Keke", "Ghost", "Skull", "Cake")) | HasAll("Stop", "Ghost"))),
+        "connects": {
+            "Center": None,
+        },
+    },
+    "Center-Secret": {
+        "name": "Gallery",
+        "parent": "Center",
+        "noShuffle": True,
+        "areaAccess": 5,
+        "winLogic": HasAll("Image", "Is", "Win"),
+        # the most complicated logic ever.
+        "winLogicAdv": Has("Win") | HasAll("Image", "Is") | (Has("W") & (Has("T") | (HasAll("N", "R") & (HasAll("U", "V") | HasAll("H", "E") | HasAll("U", "F") | HasAll("S", "X")))) & Has("I") & (Has("V") | (HasAll("F", "S") & (Has("U") | (Has("H") & (HasAll("R", "E") | Has("T")))))) & ((Has("N") & HasAny("Image", "Is")) | (Has("O") & ((HasAll("M", "T") & (Has("W") | (Has("H") & (HasAll("R", "E") | (Has("F") & HasAny("U", "V", "S")))))) | (Has("N") & (Has("E") | (Has("W") & (Has("T") | (Has("U") & HasAny("F", "V")))))))))),
+        "connects": {
+            "Center": None,
         },
     },
 }
-

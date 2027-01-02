@@ -26,11 +26,21 @@ def set_all_rules(world: BabaIsYouWorld) -> None:
 
 
 def set_goal_rule(world: BabaIsYouWorld) -> None:
-    # Conditions for ending
+    # Conditions for ending/done
     if world.options.goal == 0:
         ending = world.get_location("Goal Reached")
         a_way_out_rule = can_win("Map-Finale", world.options.logic_difficulty)
         world.set_rule(ending, a_way_out_rule & Has("End"))
+    if world.options.goal == 4:
+        ending = world.get_location("Goal Reached")
+        
+        the_end_rule = None
+        if world.options.logic_difficulty == 0:
+            the_end_rule = can_win("Center-Finale", 0)
+        else:
+            the_end_rule = (Has("Is") & (HasAll("Done", "Stop") | (Has("All") & (HasAny("Done", "Keke", "Me", "Ghost", "Skull", "Cake") | HasAll("Baba", "You"))))) | (Has("All") & (HasAll("Stop", "Ghost") | (Has("Me") & HasAny("Keke", "Skull")))) | HasAll("Stop", "Ghost", "Done")
+
+        world.set_rule(ending, the_end_rule)
 
 def set_all_location_rules(world: BabaIsYouWorld) -> None:
     # Set up win, clear, complete, transform, and bonus location logic
@@ -38,7 +48,10 @@ def set_all_location_rules(world: BabaIsYouWorld) -> None:
         data = LEVEL_DATA[name]
         if data.get("areaAccess", 0) > world.options.area_access or data.get("checkAreaAccess", 0) > world.options.area_access:
             continue # skip non-accessible areas
+        if (world.options.exclude_whoa and name == "Meta-Secret 2") or (world.options.exclude_gallery and name == "Center-Secret"):
+            continue # Skip Whoa/Gallery depending on options
 
+        origName = name
         parent = data.get("parent") # Get parent of old level
         if world.options.level_shuffle != 0:
             name = world.level_shuffle_dict.get(name, name)
@@ -53,7 +66,7 @@ def set_all_location_rules(world: BabaIsYouWorld) -> None:
             world.set_rule(location, rule)
 
             # Create win event with same logic as winning using parent
-            if parent is not None:
+            if parent is not None and origName != "Meta-Secret 2":
                 region = world.get_region(name)
                 region.add_event(location_name = locationName + " Event", item_name = f"{parent} Win", location_type=BabaIsYouLocation, item_type=items.BabaIsYouItem, rule=rule)
 
@@ -85,9 +98,11 @@ def set_all_location_rules(world: BabaIsYouWorld) -> None:
             locationName = data["name"] + ": Clear"
             itemName = f"{name} Win"
             location = world.get_location(locationName)
-            
+
             world.set_rule(location, Has(itemName, wins))
         if world.options.complete_checks and data.get("completeCount") is not None:
+            if world.options.exclude_gallery and name == "Center":
+                continue
             wins = data.get("completeCount")
             locationName = data["name"] + ": Complete"
             itemName = f"{name} Win"

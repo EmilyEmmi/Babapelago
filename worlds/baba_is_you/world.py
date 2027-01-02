@@ -22,6 +22,7 @@ UT_SLOT_DATA_OPTION_NAMES = (
     "logic_difficulty",
     "start_with_default_words",
     "open_map",
+    "open_late_game",
     "world_keys",
     "area_access",
     "exclude_whoa",
@@ -209,12 +210,6 @@ class BabaIsYouWorld(World):
         if slot_data:
             self._restore_ut_slot_data(slot_data)
         
-        # Prevent currently unimplemented goals/area accesses from being used (REMOVE WHEN IMPLEMENTED)
-        if self.options.goal == 4:
-            raise OptionError(f"Baba Is You ({self.player_name}): Selected goal option has not been implemented yet.")
-        elif self.options.area_access > 3:
-            raise OptionError(f"Baba Is You ({self.player_name}): Selected area access option has not been implemented yet.")
-    
         # DEBUG: Print area access and goal
         # print(self.options.area_access, self.options.goal)
 
@@ -317,6 +312,8 @@ class BabaIsYouWorld(World):
             data = LEVEL_DATA[name]
             if data.get("areaAccess") and data.get("areaAccess") > self.options.area_access:
                 continue
+            if (self.options.exclude_whoa and name == "Meta-Secret 2") or (self.options.exclude_gallery and name == "Center-Secret"):
+                continue # Skip Whoa/Gallery depending on options
             
             mapName = name # Use map name of original level for hints
             if self.options.level_shuffle != 0 and self.level_shuffle_dict.get(name) is not None:

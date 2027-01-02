@@ -18,7 +18,7 @@ class Goal(Choice):
     flower: Reach the area "???".
     depths: Reach the area "Depths".
     meta: Reach the area "Meta".
-    done: Reach the secret ending in "The End" (UNIMPLEMENTED).
+    done: Reach the secret ending in "The End".
     levels: Win a specified amount of levels.
     blossoms: Collect a specified amount of blossoms.
     """
@@ -93,6 +93,16 @@ class OpenMap(DefaultOnToggle):
     
     display_name = "Open Map"
 
+class OpenLateGame(Toggle):
+    """
+    Late game worlds (Depths, Meta, and Center) will be available immediately from the map.
+    However, if your goal is to reach one of these areas (or in the case of Center, the secret ending),
+    that area and any subsequent areas will be locked as normal.
+    Note that you will still need the World Keys if that option is enabled.
+    """
+    
+    display_name = "Open Late Game"
+
 class WorldKeys(DefaultOnToggle):
     """
     All subworlds (worlds on the Map, and "ABC" in ???) will require their respective Key item to access.
@@ -108,8 +118,8 @@ class AreaAccess(Choice):
     map: The Map and its subworlds will be fully accessible. ??? will be accessible, but not the levels within.
     flower: Map, ???, and their subworlds will be accessible. Depths will be accessible, but not the levels within.
     depths: Map, ???, Depths, and their subworlds will be accessible. Meta will be accessible, but not the levels within.
-    meta: All areas other than "Center" and its two levels will be accessible. (UNIMPLEMENTED)
-    full: All areas will be accessible. (UNIMPLEMENTED)
+    meta: All areas other than "Center" and its two levels will be accessible.
+    full: All areas will be accessible.
     """
 
     display_name = "Accessible Areas"
@@ -256,6 +266,7 @@ class BabaIsYouOptions(PerGameCommonOptions):
     logic_difficulty: LogicDifficulty
     start_with_default_words: StartWithDefaultWords
     open_map: OpenMap
+    open_late_game: OpenLateGame
     world_keys: WorldKeys
     area_access: AreaAccess
     exclude_whoa: ExcludeWhoa
